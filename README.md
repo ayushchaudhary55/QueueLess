@@ -1,3 +1,8 @@
+## 🚀 Live Demo
+
+[Launch QueueLess](https://queueless-5u7.pages.dev/)
+
+Google authentication is currently restricted to authorized test users. External notifications are simulated.
 # QueueLess
 
 QueueLess lets customers take a virtual token for a clinic, salon, or service desk and follow their turn before arriving. Owners register a location, publish its services, share a permanent business QR, and manage the line from a staff dashboard.
