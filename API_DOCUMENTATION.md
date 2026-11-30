@@ -37,3 +37,25 @@ curl -X POST http://localhost:8000/api/queues/repair/join \
 ```
 
 Successful reads and updates return 200. Creation returns 201. Errors use FastAPI's `detail` field. Typical codes are 401 for missing or expired auth, 403 for a disallowed role, 404 for missing or inaccessible resources, 409 for queue state conflicts, and 422 for invalid inputs. A 503 indicates an unavailable upstream authentication service.
+
+## Product endpoints
+
+| Method and path | Access | Purpose |
+| --- | --- | --- |
+| `GET /api/health` | Public | Check that the upgraded schema is reachable |
+| `GET /api/integrations` | Public | External notification mode label |
+| `GET /api/places` | Public | State or union territory mapped to city name and approximate coordinates |
+| `GET /api/discovery` | Public | Published location cards. Filters use `q`, `category`, `state`, `city`, `locality`, `opening`, and `offset`. Response has `items` and `next`. |
+| `GET /api/discovery/{location_id}` | Public | Published business profile, service list, and per-service queue summaries |
+| `GET /api/customer/profile` | Customer | Own profile |
+| `PATCH /api/customer/profile` | Customer | Full name, email, E.164 phone, state, city, optional locality and notification selections |
+| `POST /api/business/profiles` | Business | Create an owned location and complete business profile |
+| `GET /api/business/profiles/{location_id}` | Owner | Full profile, including private contact fields |
+| `PATCH /api/business/profiles/{location_id}` | Owner | Update location/profile and publication settings |
+| `GET /api/tracking/{ticket_id}` | Ticket owner | Current token, date, status, ahead count, ETA, and snapshot timestamp |
+| `GET /api/shared/{capability}` | Link holder | Minimal read-only tracking snapshot until the 24-hour expiry |
+| `GET /api/notifications` | Customer | Recent in-app events for own tickets |
+
+`GET /api/me` adds `onboarded`. Complete new profiles through the role-specific endpoints. The original simple location creation endpoint is a demo compatibility route. When adding a service, use optional `description` and `capacity` alongside `name` and `minutes`. A full or closed queue returns 409. A location unpublished from discovery returns 404 on public lookups. Rate-limited writes return 429 with `Retry-After`.
+
+New ticket payloads include numeric `number`, `operating_date`, `ahead`, and `now_serving_number`. The legacy `token` string remains in authenticated or compatibility responses. Business QR links target the frontend route `/business/{location_id}`. That route never joins a service until the customer explicitly selects one and submits the join.

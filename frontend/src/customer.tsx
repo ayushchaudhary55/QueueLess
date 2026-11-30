@@ -1,73 +1,8 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Clock3, MapPin, Ticket as TicketIcon, UsersRound } from 'lucide-react'
 import { api, message, type Queue, type Ticket } from './api'
-import { Empty, Notice, QueueCard, StatusBadge } from './components'
+import { Empty, Notice, StatusBadge } from './components'
 import { useData } from './useData'
-
-export function Directory({ select }: { select: (id: string) => void }) {
-  const { data, error, refresh } = useData<Queue[]>('/queues', null, 5000)
-  const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('All')
-  const filtered = data
-    ?.filter(
-      (queue) =>
-        (category === 'All' || category === queue.location.category) &&
-        [queue.location.name, queue.location.address, queue.service.name].some((value) =>
-          value.toLowerCase().includes(query.trim().toLowerCase()),
-        ),
-    )
-    .sort((first, second) => Number(second.is_open) - Number(first.is_open))
-  return (
-    <section id="directory" className="directory" aria-labelledby="directory-title">
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">THE DIRECTORY</p>
-          <h2 id="directory-title">Find your next stop.</h2>
-          <p>Check the wait before you head out.</p>
-        </div>
-        <span className="live-label">
-          <i /> Updates every 5 seconds
-        </span>
-      </div>
-      <div className="filters">
-        <div className="flex flex-wrap gap-2" aria-label="Filter by category">
-          {['All', 'Clinic', 'Salon', 'Service center', 'Other'].map((value) => (
-            <button
-              key={value}
-              className={'filter ' + (value === category ? 'selected' : '')}
-              aria-pressed={value === category}
-              onClick={() => setCategory(value)}
-            >
-              {value}
-            </button>
-          ))}
-        </div>
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          aria-label="Search places or services"
-          placeholder="Search places or services"
-        />
-      </div>
-      <Notice text={error} error />
-      {error && (
-        <button className="button secondary" onClick={refresh}>
-          Retry
-        </button>
-      )}
-      {!data && !error && <p role="status">Loading queues…</p>}
-      {filtered?.length === 0 && (
-        <Empty title="No matching queues" text="Try a different search or category." />
-      )}
-      <div className="card-grid">
-        {filtered?.map((queue) => (
-          <QueueCard key={queue.id} queue={queue} onClick={() => select(queue.id)} />
-        ))}
-      </div>
-    </section>
-  )
-}
 
 export function QueueDetail({
   id,
@@ -75,14 +10,14 @@ export function QueueDetail({
   role,
   signIn,
   goBack,
-  myTickets,
+  track,
 }: {
   id: string
   token: string | null
   role?: string
   signIn: () => void
   goBack: () => void
-  myTickets: () => void
+  track: (id: string) => void
 }) {
   const { data, error, refresh } = useData<Queue>('/queues/' + encodeURIComponent(id), null, 5000)
   const [busy, setBusy] = useState(false)
@@ -147,18 +82,19 @@ export function QueueDetail({
               <span>Estimated wait</span>
             </div>
           </div>
-          {data.now_serving && (
+          {data.now_serving_number != null && (
             <p>
-              Now serving <strong>{data.now_serving}</strong>
+              Now serving <strong>{data.now_serving_number}</strong>
             </p>
           )}
           {!data.is_open && <Notice text="This queue is closed. Check back when the business reopens it." />}
+          {data.is_open && !data.joinable && <Notice text="This queue is full. Try again later." />}
           {role === 'business' && <Notice text="Use a customer account to join a queue." />}
           <Notice text={problem} error />
           {currentTicket ? (
             <div className="join-success">
-              <strong>Your token {currentTicket.token}</strong>
-              <button className="button primary" onClick={myTickets}>
+              <strong>Your token {currentTicket.number}</strong>
+              <button className="button primary" onClick={() => track(currentTicket.id)}>
                 Track my token <ArrowRight size={17} aria-hidden />
               </button>
             </div>
@@ -166,7 +102,7 @@ export function QueueDetail({
             <button
               className="button primary"
               onClick={() => void join()}
-              disabled={!data.is_open || busy || role === 'business' || !!error}
+              disabled={!data.joinable || busy || role === 'business' || !!error}
             >
               {busy ? 'Joining…' : token ? 'Join this queue' : 'Sign in to join'}{' '}
               <ArrowRight size={17} aria-hidden />
@@ -182,7 +118,15 @@ function isActive(ticket: Ticket) {
   return ['waiting', 'called', 'skipped'].includes(ticket.status)
 }
 
-export function CustomerDashboard({ token, browse }: { token: string; browse: () => void }) {
+export function CustomerDashboard({
+  token,
+  browse,
+  track,
+}: {
+  token: string
+  browse: () => void
+  track: (id: string) => void
+}) {
   const { data, error, refresh } = useData<Ticket[]>('/tickets', token, 5000)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState('')
@@ -230,7 +174,10 @@ export function CustomerDashboard({ token, browse }: { token: string; browse: ()
               <TicketIcon size={22} aria-hidden />
               <StatusBadge status={ticket.status} />
             </div>
-            <h2>{ticket.token}</h2>
+            <h2>Token {ticket.number}</h2>
+            <button className="text-button" onClick={() => track(ticket.id)}>
+              Live tracking <ArrowRight size={14} />
+            </button>
             <strong>{ticket.location}</strong>
             <p>{ticket.service}</p>
             <div aria-live="polite">
@@ -272,7 +219,9 @@ export function CustomerDashboard({ token, browse }: { token: string; browse: ()
         {history?.map((ticket) => (
           <div className="list-row" key={ticket.id}>
             <div>
-              <strong>{ticket.token}</strong>
+              <strong>
+                Token {ticket.number} · {ticket.operating_date}
+              </strong>
               <p>
                 {ticket.location} · {ticket.service}
               </p>

@@ -1,82 +1,92 @@
 # QueueLess
 
-QueueLess is a virtual queue for clinics, salons, and service centers. Customers take a token before travelling, check their position and estimated wait, and see when staff call their turn. Business owners publish queues and work through them from a staff dashboard.
+QueueLess lets customers take a virtual token for a clinic, salon, or service desk and follow their turn before arriving. Owners register a location, publish its services, share a permanent business QR, and manage the line from a staff dashboard.
 
-## Run locally in demo mode
+## Features
 
-Install Node.js 22+ and Python 3.11+. Open two terminals from the repository root. Demo mode starts with four sample locations and stores data in a local SQLite file. It needs no Supabase account.
+- Authentication-first welcome with demo shortcuts and Supabase sign-in integrations for email/password, Google, Apple, and phone OTP.
+- Customer and business profiles, Indian state and city selection, searchable business discovery, and dedicated service pages.
+- Daily sequential token numbers, queue capacity, live tracking with a reconnecting indicator, and staff call, skip, recall, serve, or cancel actions.
+- Business QR export as PNG or SVG, printable posters, in-app notifications, and optional external notification adapters.
 
-**Terminal 1 — API**
+| Welcome and sign-in | Staff queue and business QR |
+| --- | --- |
+| ![QueueLess authentication welcome](docs/screenshots/landing.png) | ![Queue operations with called token and business QR](docs/screenshots/staff.png) |
 
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-cp .env.example .env
-python -m uvicorn main:from_env --factory --host 127.0.0.1 --port 8000
+[Discovery screenshot](docs/screenshots/discovery.png)
+
+<img src="docs/screenshots/customer-mobile.png" alt="Mobile live tracking showing a daily token number and queue status" width="320">
+
+## Stack and architecture
+
+React, TypeScript, Vite, and Tailwind CSS run in the browser. Python and FastAPI own the queue rules. Supabase provides live authentication and PostgreSQL, while the demo uses SQLite and local accounts.
+
+```mermaid
+flowchart LR
+    Web[React and Vite] -->|REST and polling| API[FastAPI]
+    Web -->|Live authentication| Auth[Supabase Auth]
+    API -->|Validate live bearer| Auth
+    API --> DB[(Supabase PostgreSQL or demo SQLite)]
+    API --> Worker[Notification outbox worker]
+    Worker --> Providers[Twilio or Resend when enabled]
 ```
 
-On Windows PowerShell, use `py -m venv .venv`, `.\.venv\Scripts\Activate.ps1`, and `Copy-Item .env.example .env`.
+## Run on Windows
 
-**Terminal 2 — web app**
+Install Git, Python 3.11 or newer, and Node.js 22 or newer. Open two PowerShell windows.
 
-```bash
+**PowerShell 1 — API**
+
+```powershell
+git clone https://github.com/ayushchaudhary55/QueueLess.git
+cd QueueLess\backend
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m uvicorn main:from_env --factory --host 127.0.0.1 --port 8000
+```
+
+**PowerShell 2 — web app**
+
+From the cloned `QueueLess` folder, run:
+
+```powershell
 cd frontend
-npm ci
-cp .env.example .env
-npm run dev -- --host localhost --port 5173 --strictPort
+npm.cmd ci
+Copy-Item .env.example .env
+npm.cmd run dev -- --host localhost --port 5173 --strictPort
 ```
 
-Open [http://localhost:5173](http://localhost:5173). FastAPI serves interactive API documentation at [http://localhost:8000/docs](http://localhost:8000/docs). Keep `localhost` in the frontend browser URL to match the default CORS origin.
+Open [QueueLess in Chrome](http://localhost:5173/). Use **Try customer demo** or **Try staff demo**. To run both roles, open one in a regular window and the other in Incognito. The app uses the hostname `localhost` for the default frontend origin. The API docs are at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-| Demo role | Sign-in shortcut | Email |
+On macOS or Linux use `python -m venv .venv`, `source .venv/bin/activate`, `cp .env.example .env`, and `npm` in the equivalent steps. Demo mode seeds a file-backed database with four example businesses. Sessions require a fresh sign-in after an API restart. To reseed, stop the API, rename `backend/queueless.sqlite3` to a backup file, and restart.
+
+### Two-minute demonstration
+
+1. Open the staff demo and expand **Business QR code** at Fixwell. Open the QR link in an Incognito window, then sign in as a customer and join Device intake.
+2. Show token **1** and its live tracking metrics. In the staff window, click **Call next**, **Skip**, **Recall**, and **Mark served**. Allow one poll interval between actions.
+3. Show the customer inbox and token history. Explain that two simultaneous joins take turns under a database lock, and that numbering restarts at midnight India time.
+4. Open **Discover** and change the city. Talk through how one business profile can list several services and how publication protects private details.
+
+## Deployment and configuration
+
+Use the [deployment guide](DEPLOYMENT.md) for Render, Cloudflare Pages, and Supabase. Use the [feature status](FEATURE_STATUS.md) for live versus simulated integration evidence and the [testing guide](TESTING.md) for commands. No public deployment URL is available yet.
+
+| Variable | Where | Purpose |
 | --- | --- | --- |
-| Customer | Try customer demo | `customer@queueless.demo` |
-| Business owner | For businesses → Try staff demo | `staff@queueless.demo` |
+| `APP_MODE`, `DATABASE_URL` | Backend | Demo SQLite or live PostgreSQL |
+| `FRONTEND_ORIGIN`, `PUBLIC_FRONTEND_URL` | Backend | Exact CORS origin and HTTPS notification-link origin |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Backend | Validate bearer tokens with Supabase Auth |
+| `NOTIFICATION_MODE` | Backend | `simulator` by default, `live` after provider approval |
+| `VITE_API_URL`, `VITE_PUBLIC_FRONTEND_URL` | Frontend | API origin and permanent business QR origin |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Frontend | Supabase project and browser-safe key |
+| `VITE_GOOGLE_AUTH`, `VITE_APPLE_AUTH`, `VITE_PHONE_AUTH` | Frontend | Enable choices after configuring the corresponding providers |
+| `TWILIO_*`, `RESEND_API_KEY`, `NOTIFICATION_EMAIL_FROM` | Backend | Optional outbound messaging credentials and sender details |
 
-Both demo accounts use `QueueLess123`. Use separate browser profiles or a normal and private window to keep both roles open. Sample waits expire on the same schedule as real waits. To reset the demo, stop the API, rename `backend/queueless.sqlite3` to a backup filename and start the API again. Demo sessions require a fresh sign-in after an API restart.
+The MVP supports one desk per service queue. Wait estimates use configured service durations and update by polling. Demo external messages are simulated. Hosted authentication, email confirmation, device permission, and actual provider delivery remain provider or device smoke tests.
 
-## Screenshots
+## Learn the project
 
-| Directory | Staff queue |
-| --- | --- |
-| ![Landing page and queue directory](docs/screenshots/landing.png) | ![Staff queue with a called token, daily counts and a QR code](docs/screenshots/staff.png) |
-
-<img src="docs/screenshots/customer-mobile.png" alt="Customer token dashboard on a mobile viewport" width="300">
-
-## Architecture
-
-```text
-React + TypeScript + Vite + Tailwind
-                │ REST + bearer token
-                ▼
-              FastAPI ────── Supabase Auth (live token verification)
-                │
-            SQLAlchemy
-                │
-       Supabase PostgreSQL (live)
-         or SQLite (local demo)
-```
-
-The browser polls the API about every five seconds. The API owns roles, queue order, token transitions, and wait estimates. PostgreSQL locks the location row while a queue changes, so one join, staff action, or closure can finish before the next changes the same location. Each transition writes a ticket event in the same transaction.
-
-## Two-minute interview demo
-
-| Time | Show |
-| --- | --- |
-| 0:00–0:20 | Open the directory. Compare Harbor’s estimated wait with the open, empty Fixwell queue and the closed Cedar queue. |
-| 0:20–0:45 | In the staff window, open Fixwell → Device intake. Show the QR code and open its public link in the customer window. Sign in there and join. |
-| 0:45–1:10 | Open **My tokens**. Explain why position 1 has a zero-minute estimate when the queue is empty. Click **Call next** in the staff window and wait for the customer view to show the call. |
-| 1:10–1:35 | Skip, recall, then mark the token served. Show customer history and the staff daily counts. |
-| 1:35–2:00 | Explain how the PostgreSQL row lock and unique indexes protect concurrent joins. Mention polling, the fixed service-time estimate, and what the live Supabase setup still needs. |
-
-## Project summary
-
-This MVP fits a single service desk per queue with multiple locations per business owner. It supports independent customer and business accounts, queue sharing, FIFO calls, skip and recall, and daily UTC counts. Waits are estimates based on configured service time. Customers track their turn while the web app is open. Team invitations, appointment scheduling, push notifications, and load testing are outside the MVP. The hosted Supabase setup needs project credentials and a provider smoke test.
-
-## Learn and deploy
-
-- [Product requirements](PRD.md), [architecture](ARCHITECTURE.md), [database](DATABASE.md), and [API documentation](API_DOCUMENTATION.md)
+- [Product requirements](PRD.md), [architecture](ARCHITECTURE.md), [database](DATABASE.md), and [API reference](API_DOCUMENTATION.md)
 - [Beginner guide](BEGINNER_GUIDE.md), [code walkthrough](CODE_WALKTHROUGH.md), [interview questions](INTERVIEW_QUESTIONS.md), and [practice tasks](PRACTICE_TASKS.md)
-- [Testing](TESTING.md) and [free-tier deployment](DEPLOYMENT.md)
+- [Changelog](CHANGELOG.md), [testing](TESTING.md), and [India dataset attribution](backend/data/README.md)

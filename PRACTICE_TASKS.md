@@ -7,3 +7,7 @@
 5. **Add an API field.** Add a server-derived `people_ahead` value and display it beside the position. Update the TypeScript type and tests, then check how the display behaves for called and terminal tickets.
 6. **Analyze service durations.** Design a query using call and served events. Describe how recalled tickets affect measurement before changing the ETA algorithm.
 7. **Try a second owner.** Register a new business and verify the API denies reading and acting on the seeded owner's queues.
+
+- Add a browser test that scans a business QR after the owner renames the business and verifies the updated name.
+- Drive a queue across midnight using the test clock. Explain which sequence controls the display number and which controls staff call order.
+- Add a test for opting out after a notification job is queued. Verify the worker marks it suppressed before making any network request.

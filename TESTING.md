@@ -1,45 +1,43 @@
 # QueueLess testing
 
-## Run the checks
+Install dependencies using [the README](README.md). From `backend`, run:
 
-From the repository root, use the dependency installation commands in the [README](README.md), then run the following.
-
-```bash
-cd backend
-source .venv/bin/activate
-ruff check .
-ruff format --check .
-python -m pytest -q
-cd ../frontend
-npm run lint
-npm run typecheck
-npm run build
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-The default suite tests ETA math, creation, roles and ownership, duplicate joins, FIFO, call/skip/recall/serve/cancel, closure, expiry, history, analytics and concurrent calls. It skips the optional PostgreSQL test unless the URL below is set. Tests give the app a temporary SQLite file and a controllable clock.
+From `frontend`, run:
+
+```powershell
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run build
+```
+
+The SQLite suite covers lifecycle, eligibility, private profile ownership, publication, all-state city coverage, business-first discovery, service listing, capacity, independent queues, concurrent joins and calls, IST rollover, tracking permissions, notification deduplication and retry, and shared-link expiry.
 
 ## PostgreSQL integration test
 
-Run against an **empty disposable PostgreSQL database** with an account that can create roles and schema objects. The test creates Supabase-shaped roles and an `auth.users` stub, applies the migration and seed, checks browser-role grants, and exercises concurrent joins and staff calls against PostgreSQL. It uses a mock for the upstream Supabase Auth endpoint. Create a fresh database for each run.
+Use an empty, disposable PostgreSQL database and an account that can create roles and schemas. The test creates Supabase-shaped roles and an Auth stub, applies both migrations, verifies grants, and executes real concurrent joins and staff calls. The test mocks the Supabase Auth HTTP service. It does not call the real providers. Use a fresh database for each run and never point this test at production.
 
-```bash
-cd backend
-source .venv/bin/activate
-QUEUELESS_TEST_POSTGRES_URL='postgresql://USER:PASSWORD@localhost:5432/DISPOSABLE_DB' \
-  python -m pytest -q
+```powershell
+$env:QUEUELESS_TEST_POSTGRES_URL = "postgresql://USER:PASSWORD@localhost:5432/DISPOSABLE_DB"
+.\.venv\Scripts\python.exe -m pytest -q
+Remove-Item Env:QUEUELESS_TEST_POSTGRES_URL
 ```
 
-## Browser smoke test
+On macOS and Linux use the venv's `python` and prefix the test command with the database environment variable.
 
-1. Open the demo in separate staff and customer browser profiles.
-2. Staff opens **Fixwell Service Center → Manage**. Scan or copy the public link and open it as a guest customer. Sign in and join.
-3. Track the token. In the staff view call, skip, recall, and serve it, waiting for the customer view to update after each action.
-4. Verify customer history and staff daily counts. Create a location, service, and queue. Verify closure and reopen behavior.
-5. Filter the directory and check a mobile viewport. Confirm there is no horizontal scroll and the controls are reachable.
-6. For a live provider smoke test, repeat with two real Auth users and confirm email verification, profile setup, and token refresh.
+## Browser walkthrough
 
-## Verification scope
+1. Load the welcome screen and verify the provider status matches the configured environment.
+2. Register as a new demo customer and business owner in two isolated browser profiles. Complete onboarding and confirm reload keeps the session.
+3. Publish a business, add services, and generate the business QR. Decode it and confirm the URL contains the stable business ID and no service selection.
+4. Open the QR signed out, choose a service, sign in, and confirm the business and service selection are restored. Join to open the tracking page.
+5. Call, skip, recall, and serve from the staff dashboard. Wait for each customer update. Interrupt the tracking request and verify the reconnecting message clears after recovery.
+6. Filter by state and city, then browse all. Verify the body fits narrow mobile widths and the business card is shown once per location.
+7. Confirm the inbox has one call notification after recall. In hosted demo mode, external messages should remain simulated.
 
-Local browser and database checks can verify queue behavior without a Supabase project. Provider email delivery, token validation against a hosted project, and a public deployment require project credentials and deployment setup.
-
-The MVP was checked with Chromium against the production Vite build, including real QR decoding, separate customer and staff sessions, and 320px and 390px mobile viewports. The local PostgreSQL suite passed with the migration and seed applied to a fresh database and Supabase Auth mocked.
+Live launch verification still includes real Supabase email confirmation and password recovery, configured OAuth providers, phone OTP, and one permitted delivery per enabled notification channel.

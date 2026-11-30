@@ -1,0 +1,3 @@
+# Indian places
+
+The city list is adapted from the [GeoNames India country dump](https://download.geonames.org/export/dump/IN.zip) and [first-order administrative divisions](https://download.geonames.org/export/dump/admin1CodesASCII.txt), snapshot November 30, 2026. GeoNames data is licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). QueueLess retains the names and rounded coordinates of populated places, selecting administrative centers and larger settlements, and groups them by state or union territory. Duplicate names within a state use the more populous entry. Smaller localities can be entered separately. Coordinates are approximate and optional device matching is performed against this list.

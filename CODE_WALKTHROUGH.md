@@ -13,3 +13,11 @@ Read the code in this order so each layer has a concrete purpose.
 9. **`backend/tests/`** uses a temporary SQLite database and a fake clock for repeatable lifecycle tests. The optional PostgreSQL test runs the actual migration and mocks only the upstream Auth request.
 
 For a small code-reading exercise, trace one click on **Call next** from `StaffDashboard` to `choose_ticket`, then find which read shows the updated status to the customer.
+
+## Follow the product upgrade
+
+- `auth.tsx` wraps Supabase Auth methods and renders provider controls, demo shortcuts, and password recovery. `main.tsx` holds protected navigation and preserves the authorized business return path.
+- `profiles.tsx` shares state/city selection between private onboarding forms and discovery. The optional location action matches coordinates locally against the downloaded city data.
+- `discovery.tsx` displays businesses and their services. `tracking.tsx` polls ticket snapshots and displays the inbox. Business QR generation in `business.tsx` uses a stable location ID.
+- `product_api.py` validates profiles and builds privacy-conscious public responses. `product_db.py` adds tables and assigns daily display numbers inside the existing location lock.
+- `notifications.py` records jobs with the ticket transaction. The worker delivers eligible jobs through the configured adapter or simulator.

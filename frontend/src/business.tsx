@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowUpRight, Building2, Plus, QrCode } from 'lucide-react'
 import QRCode from 'qrcode'
-import { api, message, queueLink, type Business, type StaffQueue, type Ticket } from './api'
+import { api, message, businessLink, type Business, type StaffQueue, type Ticket } from './api'
 import { Empty, Notice, StatusBadge } from './components'
 import { useData } from './useData'
 
@@ -27,16 +27,17 @@ function useMutation(token: string, refresh: () => void) {
   return { mutate, busy, problem }
 }
 
-export function BusinessDashboard({ token, select }: { token: string; select: (id: string) => void }) {
+export function BusinessDashboard({
+  token,
+  select,
+  edit,
+}: {
+  token: string
+  select: (id: string) => void
+  edit: (id?: string) => void
+}) {
   const { data, error, refresh } = useData<Business>('/business', token, 5000)
   const { mutate, busy, problem } = useMutation(token, refresh)
-
-  async function addLocation(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const fields = Object.fromEntries(new FormData(form))
-    if (await mutate('/business/locations', 'POST', fields)) form.reset()
-  }
 
   async function addService(event: FormEvent<HTMLFormElement>, locationId: string) {
     event.preventDefault()
@@ -46,6 +47,8 @@ export function BusinessDashboard({ token, select }: { token: string; select: (i
       await mutate('/business/locations/' + locationId + '/services', 'POST', {
         name: fields.get('name'),
         minutes: Number(fields.get('minutes')),
+        description: fields.get('description'),
+        capacity: Number(fields.get('capacity')),
       })
     )
       form.reset()
@@ -59,6 +62,9 @@ export function BusinessDashboard({ token, select }: { token: string; select: (i
           <h1>Queue operations</h1>
           <p>Manage your locations, services, and live queues.</p>
         </div>
+        <button className="button primary" onClick={() => edit()}>
+          <Plus size={16} /> Add business location
+        </button>
       </div>
       <Notice text={error || problem} error />
       {error && (
@@ -68,7 +74,7 @@ export function BusinessDashboard({ token, select }: { token: string; select: (i
       )}
       {!data && !error && <p role="status">Loading your locations…</p>}
       {data && (
-        <div className="business-grid">
+        <div className="business-directory">
           <div className="stack">
             {data.locations.length === 0 && (
               <Empty
@@ -105,6 +111,9 @@ export function BusinessDashboard({ token, select }: { token: string; select: (i
                   }}
                 >
                   {location.is_open ? 'Close location' : 'Open location'}
+                </button>
+                <button className="button secondary small ml-2" onClick={() => edit(location.id)}>
+                  Edit profile
                 </button>
                 <div className="list service-list">
                   {data.services
@@ -150,57 +159,54 @@ export function BusinessDashboard({ token, select }: { token: string; select: (i
                       Minutes per visitor
                       <input required name="minutes" type="number" min={1} max={120} defaultValue={10} />
                     </label>
+                    <label>
+                      Service description
+                      <textarea name="description" maxLength={1000} />
+                    </label>
+                    <label>
+                      Maximum waiting customers
+                      <input name="capacity" type="number" min={1} max={500} defaultValue={100} required />
+                    </label>
                     <button className="button primary small" disabled={busy} type="submit">
                       <Plus size={16} aria-hidden /> Add service
                     </button>
                   </form>
                 </details>
+                {location.public !== false && (
+                  <details>
+                    <summary>Business QR code</summary>
+                    <ShareBusiness id={location.id} name={location.name} />
+                  </details>
+                )}
               </article>
             ))}
           </div>
-          <aside className="panel new-location">
-            <h2>New location</h2>
-            <p>Add a place where customers can line up virtually.</p>
-            <form className="form stack" onSubmit={(event) => void addLocation(event)}>
-              <label>
-                Name
-                <input name="name" placeholder="Willow Health" required maxLength={100} />
-              </label>
-              <label>
-                Address
-                <input name="address" placeholder="24 Willow Avenue" required maxLength={180} />
-              </label>
-              <label>
-                Category
-                <select name="category">
-                  {['Clinic', 'Salon', 'Service center', 'Other'].map((category) => (
-                    <option key={category}>{category}</option>
-                  ))}
-                </select>
-              </label>
-              <button className="button primary" type="submit" disabled={busy}>
-                <Plus size={17} aria-hidden /> Add location
-              </button>
-            </form>
-          </aside>
         </div>
       )}
     </section>
   )
 }
 
-function ShareQueue({ id }: { id: string }) {
-  const link = queueLink(id)
+function ShareBusiness({ id, name }: { id: string; name: string }) {
+  const link = businessLink(id)
+  const panel = useRef<HTMLElement>(null)
   const [image, setImage] = useState('')
+  const [svg, setSvg] = useState('')
   const [copyStatus, setCopyStatus] = useState('')
   useEffect(() => {
     let current = true
-    void QRCode.toDataURL(link, { width: 320, margin: 3 })
-      .then((data) => {
-        if (current) setImage(data)
+    void Promise.all([
+      QRCode.toDataURL(link, { width: 520, margin: 4 }),
+      QRCode.toString(link, { type: 'svg', margin: 4 }),
+    ])
+      .then(([png, vector]) => {
+        if (current) {
+          setImage(png)
+          setSvg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(vector))
+        }
       })
       .catch(() => {
-        if (current) setCopyStatus('Could not generate the QR code. The public link is available below.')
+        if (current) setCopyStatus('Could not generate the QR code. Use the public link below.')
       })
     return () => {
       current = false
@@ -210,35 +216,63 @@ function ShareQueue({ id }: { id: string }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(link)
-      setCopyStatus('Link copied.')
+      setCopyStatus('Business link copied.')
     } catch {
       setCopyStatus('Copy the public link from the field below.')
     }
   }
+
+  function print() {
+    const element = panel.current
+    if (!element) return
+    element.dataset.print = 'poster'
+    window.addEventListener(
+      'afterprint',
+      () => {
+        delete element.dataset.print
+      },
+      { once: true },
+    )
+    window.print()
+  }
+
   return (
-    <aside className="panel share">
+    <aside ref={panel} className="panel share">
       <h2>
-        <QrCode size={20} aria-hidden /> Share this queue
+        <QrCode size={20} aria-hidden /> {name}
       </h2>
-      <p>Print the QR code or send the public link to customers.</p>
-      {image && <img src={image} alt="QR code for the public queue link below" width={180} height={180} />}
-      <input
-        aria-label="Public queue link"
-        readOnly
-        value={link}
-        onFocus={(event) => event.target.select()}
-      />
-      <div className="flex flex-wrap gap-2">
-        <button className="button secondary small" onClick={() => void copy()}>
-          Copy link
-        </button>
-        {image && (
-          <a className="button secondary small" href={image} download="queueless-qr.png">
-            Download QR
-          </a>
-        )}
+      <p>Scan to view this business and choose a service.</p>
+      {image && <img src={image} alt="QR code for the public business profile" width={180} height={180} />}
+      <p className="poster-brand">QueueLess · Your time is yours.</p>
+      <div className="share-controls">
+        <input
+          aria-label="Public business link"
+          readOnly
+          value={link}
+          onFocus={(event) => event.target.select()}
+        />
+        <div className="flex flex-wrap gap-2">
+          <button className="button secondary small" onClick={() => void copy()}>
+            Copy business link
+          </button>
+          {image && (
+            <a className="button secondary small" href={image} download="queueless-business.png">
+              PNG
+            </a>
+          )}
+          {svg && (
+            <a className="button secondary small" href={svg} download="queueless-business.svg">
+              SVG
+            </a>
+          )}
+          {image && (
+            <button className="button secondary small" onClick={print}>
+              Print poster
+            </button>
+          )}
+        </div>
+        <Notice text={copyStatus} />
       </div>
-      <Notice text={copyStatus} />
     </aside>
   )
 }
@@ -273,7 +307,9 @@ export function StaffDashboard({ id, token, back }: { id: string; token: string;
               <h1>{data.service.name}</h1>
               <p>
                 {data.waiting} waiting ·{' '}
-                {data.now_serving ? 'Now serving ' + data.now_serving : 'No token called'}
+                {data.now_serving_number != null
+                  ? 'Now serving ' + data.now_serving_number
+                  : 'No token called'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -312,7 +348,7 @@ export function StaffDashboard({ id, token, back }: { id: string; token: string;
                   {data.active.map((ticket) => (
                     <div className="list-row staff-row" key={ticket.id}>
                       <div className="flex flex-wrap items-center gap-2">
-                        <strong>{ticket.token}</strong>
+                        <strong>Token {ticket.number}</strong>
                         <StatusBadge status={ticket.status} />
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -379,14 +415,18 @@ export function StaffDashboard({ id, token, back }: { id: string; token: string;
                 <div className="list">
                   {data.history.map((ticket) => (
                     <div className="list-row" key={ticket.id}>
-                      <strong>{ticket.token}</strong>
+                      <strong>
+                        Token {ticket.number} · {ticket.operating_date}
+                      </strong>
                       <StatusBadge status={ticket.status} />
                     </div>
                   ))}
                 </div>
               </article>
             </div>
-            <ShareQueue id={id} />
+            {data.location.public !== false && (
+              <ShareBusiness id={data.location.id} name={data.location.name} />
+            )}
           </div>
         </>
       )}

@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from db import ACTIVE, Event, Ticket
+from product_db import display_number, operating_date
 
 HOLD_SECONDS = 2 * 60 * 60
 CALL_GRACE_SECONDS = 10 * 60
@@ -87,6 +88,11 @@ def ticket_view(ticket, queue, active, minutes, now):
         "id": ticket.id,
         "queue_id": ticket.queue_id,
         "token": f"{queue.code}-{ticket.number:03d}",
+        "number": display_number(ticket),
+        "operating_date": operating_date(ticket),
+        "ahead": position - 1 if position is not None else None,
+        "now_serving_number": display_number(called) if called else None,
+        "now_serving_date": operating_date(called) if called else None,
         "status": ticket.status,
         "position": position,
         "eta": eta,

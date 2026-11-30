@@ -1,34 +1,25 @@
 # QueueLess database
 
-Run the migration in the Supabase SQL Editor before starting a live backend. The numbered file is a one-time migration. The optional SQL seed expects an existing sandbox Supabase Auth user UUID.
+A fresh Supabase database runs the original migration followed by the product migration. An existing instance applies only the product migration after checking its migration history. Demo SQLite creates the added tables automatically on startup.
 
-| Table | Purpose | Important links |
-| --- | --- | --- |
-| `ql_accounts` | Name and fixed application role | The live primary key is the validated Auth user UUID as text. |
-| `ql_locations` | Business listing and open/closed setting | Owned by one account. |
-| `ql_services` | Service name and configured minutes | Belongs to one location. Its name is unique within the location. |
-| `ql_queues` | Availability, public identifier, unique token prefix, and next sequence number | One queue per service. |
-| `ql_tickets` | Token number, customer, state, and timestamps | Belongs to one queue and one customer. |
-| `ql_events` | Append-only status events | Belongs to one ticket. |
-| `ql_demo_logins` | Demo-only email and salted scrypt hash | Created by SQLite demo startup. |
-
-IDs are text to let the demo use memorable IDs alongside UUIDs for new resources. Timestamps are stored as Unix seconds and calculated daily counts use UTC. Expired tickets count on the day of their deadline once a staff read or mutation records the event. Staff history shows the latest 50 terminal tickets per queue. Customer history returns up to 100 tickets per queue.
-
-## Protecting queue invariants
-
-- A unique queue prefix and a unique `(queue_id, number)` pair make display tokens unique. Numbers increase across reopens.
-- A partial unique index protects `(queue_id, customer_id)` whenever the ticket is waiting, called, or skipped. A partial index applies to rows matching its condition.
-- Another partial unique index permits one called ticket per queue.
-- PostgreSQL `SELECT … FOR UPDATE` locks the location until a transaction ends. A join racing a closure either commits first and is cancelled by closure, or sees the closed location and is rejected.
-- SQLite uses `BEGIN IMMEDIATE` in the demo so simultaneous writers still take turns.
-
-## Ticket states
-
-| State | How it changes |
+| Tables | Purpose |
 | --- | --- |
-| Waiting | Called, cancelled, or expired after two hours |
-| Called | Served, skipped, cancelled, or expired after service time plus ten minutes |
-| Skipped | Recalled when the desk is free, cancelled, or expired after ten minutes |
-| Served, cancelled, expired | Terminal states preserved in history |
+| `ql_accounts`, `ql_onboarding_pending` | Auth user UUID, immutable application role, name, and pending first-time details |
+| `ql_customer_profiles` | Private contact, location and notification preferences |
+| `ql_locations`, `ql_business_profiles` | One owned location and its extended profile, city, hours, and publication settings |
+| `ql_services`, `ql_service_profiles` | Service metadata, expected duration and queue capacity |
+| `ql_queues` | One queue per service, with a separate historical ordering sequence |
+| `ql_tickets`, `ql_ticket_numbers` | Stable ticket UUID, status, timestamps, and allocation in the daily sequence |
+| `ql_daily_counters` | Next display number per queue and India operating date |
+| `ql_events` | Append-only status transition history |
+| `ql_deliveries` | Event and channel key, scheduled attempts, outcome, and minimal private payload |
+| `ql_tracking_links` | Hash of a random token, ticket UUID, expiry |
+| `ql_demo_logins` | SQLite-only demo password hashes and local account identifiers |
 
-To experiment locally, use the API docs and the demo. For sandbox PostgreSQL, see [deployment](DEPLOYMENT.md) for the migration and seed steps.
+## How existing data is kept
+
+The product migration creates tables, indexes, and constraints. It leaves old ticket IDs, status history, and sequences intact. Legacy rows preserve their existing display ordinal. The first new allocation on a day that already has legacy entries starts after that day's highest issued ordinal. New operating days start at 1. Existing locations keep their public profile link and can be completed or unpublished by the owner. The migration does not publish previously private contact fields.
+
+The location row lock controls both daily counting and queue changes. The `(queue_id, day, number)` constraint provides an independent uniqueness check. The separate monotonic historical order determines FIFO even when the line crosses midnight. Each Indian location uses `Asia/Kolkata` and calendar-day rollover at midnight. Opening and closing times are daily and may cross midnight.
+
+Tracking secrets are hashed for lookup. An outbound notification job carries the random link privately until it is dispatched. PostgreSQL revokes browser-role privileges on all rollout tables and enables RLS. Terminal ticket states are served, cancelled, and expired. Skipped tickets remain active for duplicate checks but leave the FIFO waiting line.

@@ -1,0 +1,12 @@
+/business/* /index.html 200
+/auth/* /index.html 200
+/track/* /index.html 200
+/staff/* /index.html 200
+/manage/* /index.html 200
+/profile /index.html 200
+/tokens /index.html 200
+/notifications /index.html 200
+/sign-in /index.html 200
+/reset-password /index.html 200
+/terms /index.html 200
+/privacy /index.html 200

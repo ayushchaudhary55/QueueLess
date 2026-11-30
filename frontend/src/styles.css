@@ -861,3 +861,245 @@ summary {
     scroll-behavior: auto !important;
   }
 }
+
+.welcome {
+  min-height: min(780px, 85vh);
+  display: grid;
+  grid-template-columns: 1fr minmax(300px, 470px);
+  align-items: center;
+  gap: clamp(26px, 8vw, 100px);
+  padding: 42px 0 58px;
+}
+.welcome-copy {
+  background: radial-gradient(ellipse at 15% 100%, #3d6246, transparent 68%), #193a2c;
+  border-radius: 25px;
+  padding: clamp(24px, 5vw, 66px);
+  color: #f6fae9;
+}
+.welcome-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 61px;
+  height: 61px;
+  border-radius: 16px;
+  background: #d6ec9d;
+  color: #193a2c;
+}
+.welcome-copy h1 {
+  font-size: clamp(3.1rem, 7.7vw, 6.7rem);
+  line-height: 0.98;
+  letter-spacing: -0.085em;
+  margin: 32px 0 20px;
+}
+.welcome-copy em {
+  font-style: normal;
+  color: #d6ec9d;
+}
+.welcome-copy p {
+  max-width: 27ch;
+  color: #e0eadd;
+  font-size: 1.06rem;
+}
+.welcome-form {
+  padding: clamp(18px, 4vw, 34px);
+}
+.welcome-form h2 {
+  font-size: clamp(1.55rem, 4vw, 2.1rem);
+  margin-bottom: 16px;
+}
+.welcome-form .form > .button {
+  justify-self: stretch;
+}
+.provider-buttons {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.auth-links,
+.pagination,
+.public-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.legal-links {
+  margin-top: 10px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.legal-links a,
+.public-links a,
+.prose a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+textarea {
+  width: 100%;
+  display: block;
+  padding: 10px;
+  min-height: 85px;
+  border: 1px solid #cdd8c8;
+  border-radius: 10px;
+  margin-top: 5px;
+}
+.place-fields {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.place-fields legend {
+  padding: 0 5px;
+  font-weight: 700;
+}
+.two-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.check-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.check-row input[type='checkbox'] {
+  display: block;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  flex: 0 0 16px;
+  accent-color: var(--forest);
+}
+.directory-filters {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.inline-search {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.inline-search label {
+  flex: 1;
+  min-width: 0;
+}
+.business-photo {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+.business-intro {
+  display: flex;
+  align-items: start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.business-intro > div {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.business-intro .address,
+.public-links {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.business-intro .business-photo {
+  width: 74px;
+  height: 74px;
+}
+.queue-card > .button {
+  margin-top: 14px;
+}
+.highlight-card {
+  border-color: #64825b;
+  box-shadow: 0 0 0 2px #e3edda;
+}
+.pagination {
+  margin-top: 18px;
+  justify-content: center;
+}
+.skeleton {
+  min-height: 130px;
+  border-radius: 14px;
+  background: #edf1e7;
+  margin: 12px 0;
+}
+.tracking-panel {
+  text-align: center;
+}
+.page .tracking-number {
+  font-size: clamp(5rem, 18vw, 8rem);
+  color: var(--forest);
+  letter-spacing: -0.08em;
+}
+.tracking-updated {
+  font-size: 0.8rem;
+  padding: 10px 0;
+}
+.business-directory {
+  max-width: 920px;
+}
+.poster-brand {
+  display: none;
+}
+.prose p {
+  margin: 12px 0;
+}
+@media (max-width: 700px) {
+  .welcome {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 20px 0 35px;
+  }
+  .welcome-copy h1 {
+    margin-top: 16px;
+  }
+  .nav nav {
+    flex-wrap: wrap;
+    justify-content: end;
+    padding: 8px 0;
+  }
+  .nav nav .nav-link {
+    font-size: 0.74rem;
+  }
+  .nav {
+    gap: 8px;
+  }
+}
+@media print {
+  body:has(.share[data-print]) * {
+    visibility: hidden;
+  }
+  .share[data-print],
+  .share[data-print] * {
+    visibility: visible;
+  }
+  .share[data-print] {
+    position: absolute;
+    inset: 0;
+    padding: 35mm 10mm;
+    border: 0;
+    text-align: center;
+  }
+  .share[data-print] h2 {
+    display: block;
+    font-size: 25pt;
+  }
+  .share[data-print] img {
+    width: 100mm;
+    height: 100mm;
+  }
+  .share[data-print] .share-controls {
+    display: none;
+  }
+  .share[data-print] .poster-brand {
+    display: block;
+  }
+}

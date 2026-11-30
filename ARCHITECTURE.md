@@ -1,39 +1,25 @@
 # QueueLess architecture
 
-## Components
+React renders profiles, discovery, queue operations, and tracking. FastAPI verifies identity, enforces ownership, and commits queue changes to PostgreSQL. Demo mode runs the same domain logic with SQLite and a separate local sign-in endpoint.
 
-| Component | Responsibility |
-| --- | --- |
-| React and Vite | Build the web app. React renders the response data and Vite supplies the dev server and production bundle. |
-| TypeScript | Documents the shapes of queues, tickets, and profiles and checks how components consume them. |
-| Tailwind CSS and shared CSS | Compose layout utilities and keep colors, buttons, and responsive layouts consistent. |
-| FastAPI | Validates input, verifies identity, checks authorization, and runs queue operations. |
-| SQLAlchemy | Lets the same Python operations use SQLite in demo mode and PostgreSQL in live mode. |
-| Supabase | Provides hosted PostgreSQL and Auth. The web app uses the Auth SDK and FastAPI calls Supabase Auth to validate bearer tokens. |
+## A customer joins a queue
 
-## Joining a queue
+1. The customer opens a business link and chooses a service. The link contains the stable location ID, so renaming the business preserves its QR code.
+2. The browser sends a bearer token to `POST /api/queues/{id}/join`. Live bearer tokens are checked through the configured Supabase Auth project's user endpoint.
+3. FastAPI locks the location and checks publication, hours, capacity, and active entries.
+4. It allocates a daily display number and increments the legacy sequence used for queue order. The ticket UUID, event, daily number, and notification jobs commit in the same transaction.
+5. The tracking page polls the authorized snapshot about every five seconds. It retains the last result if a request fails and explicitly labels it as stale while reconnecting.
 
-1. The browser sends a bearer token to `POST /api/queues/{id}/join`.
-2. FastAPI resolves the account and requires the customer role.
-3. A database transaction locks the location before reading current openness and active tickets.
-4. The server expires overdue tickets and checks that this customer has no active token for this queue.
-5. The server increments the queue counter, inserts the ticket, and records the join event. All three changes commit together.
-6. The browser shows the token and polls for current position and status.
+The location lock serializes queue changes and closure for the same location. PostgreSQL can process separate locations concurrently, while SQLite serializes demo writes. A partial unique index allows only one active token per customer per queue and one called ticket per queue.
 
-Closure uses the same location lock, including when it updates several queues. PostgreSQL allows separate locations to make progress independently. SQLite uses a database-wide write transaction, which is suitable for a local demo.
+## Data boundaries
 
-## Authorization boundary
+Account type is immutable after selection. The API resolves the role and location owner from database rows. Public endpoints return a projected business profile and service summary. Owner contact names and customer profiles, token UUIDs, and delivery logs are restricted. Public business email and phone appear only if the owner enables contact publication.
 
-Live sign-in and sign-up go through Supabase Auth. FastAPI sends the bearer credential to the configured project's `/auth/v1/user` endpoint and accepts the validated user's UUID from that response. QueueLess looks up the role in its own accounts table. Supabase user metadata can prefill first-time setup, and the role becomes fixed once the database profile is created. A business can create and manage its own locations. It cannot become another location's owner by changing a request payload.
+Supabase Auth handles Google, Apple, phone OTP, email confirmation, and recovery. The browser uses a publishable key. Database and messaging credentials stay on the backend. QueueLess tables use RLS and revoke access for browser database roles, so all queue reads and writes pass through the API.
 
-The browser receives a publishable key for Auth. Only FastAPI connects directly to PostgreSQL. The migration enables Row Level Security and revokes grants from the browser-facing database roles on the QueueLess tables. Platform operators who manage the backend database connection have separate access.
+## Notifications
 
-## Update and ETA model
+The outbox creates one job per ticket, event, and channel. A background loop looks for approaching or delayed turns, claims jobs, checks current consent and rate limits, and passes jobs to the simulator or an enabled provider. A failed or uncertain delivery leaves the queue transaction intact. Shared links are read-only, random capabilities valid for 24 hours.
 
-Polling about every five seconds works with basic static frontend hosting and a standard HTTP API. Customer and public screens exclude overdue tickets immediately at read time. Staff queue reads and successful mutations record expired tickets in the database.
-
-The estimate is the number of waiting tickets ahead times the configured service minutes, plus the estimated time remaining on a currently called ticket. The displayed position includes the called ticket ahead of a waiting customer. Skipped tokens hold their active uniqueness slot until recalled, cancelled, or expired, while waiting customers move past them.
-
-## MVP trade-offs
-
-A location lock covers several services to make location closure atomic. High-volume locations could eventually use finer locking. The public directory uses a small unpaginated catalog and counts active tickets at read time. The first-run demo seeds a file-backed database and uses process-local demo signing keys. Hosted deployments should use live mode.
+The existing message estimate is based on waiting tokens ahead and the remaining estimated service time at the desk. The directory is designed for a small pilot, the queue update transport is HTTP polling, and desk operations assume one called token per service.

@@ -42,10 +42,29 @@ def test_live_database_with_mocked_auth(monkeypatch):
         db.execute("INSERT INTO auth.users VALUES (%s)", (staff_id,))
         db.execute(migration)
         db.execute(seed)
+        db.execute(
+            "INSERT INTO ql_accounts (id, role, name) VALUES ('legacy-customer', 'customer', 'Legacy customer')"
+        )
+        db.execute("""
+            INSERT INTO ql_tickets (id, queue_id, customer_id, number, status, joined_at, updated_at, expires_at)
+            VALUES ('legacy-ticket', 'seed-studio', 'legacy-customer', 1, 'served', 1700000000, 1700000060, 1700007200)
+        """)
+        db.execute(
+            next((ROOT / "supabase/migrations").glob("*_product.sql")).read_text()
+        )
         db.execute(seed)
+        assert db.execute(
+            "SELECT status, number FROM ql_tickets WHERE id='legacy-ticket'"
+        ).fetchone() == ("served", 1)
         db.execute("SET ROLE authenticated")
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            db.execute("SELECT * FROM ql_accounts")
+        for query in (
+            "SELECT * FROM ql_accounts",
+            "SELECT * FROM ql_customer_profiles",
+            "SELECT * FROM ql_deliveries",
+            "SELECT * FROM ql_tracking_links",
+        ):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                db.execute(query)
         db.execute("RESET ROLE")
 
     def user(url, *, headers, timeout):
@@ -56,7 +75,13 @@ def test_live_database_with_mocked_auth(monkeypatch):
         if identifier not in (staff_id, customer_id, second_id):
             return httpx.Response(401)
         return httpx.Response(
-            200, json={"id": identifier, "user_metadata": {"role": "business"}}
+            200,
+            json={
+                "id": identifier,
+                "email": "verified@example.com",
+                "email_confirmed_at": "2026-11-29T10:00:00Z",
+                "user_metadata": {"role": "business"},
+            },
         )
 
     monkeypatch.setattr("main.httpx.get", user)
@@ -104,6 +129,28 @@ def test_live_database_with_mocked_auth(monkeypatch):
                     == 201
                 )
                 assert client.get("/api/business", headers=headers).status_code == 403
+            details = {
+                "name": "Taylor",
+                "email": "other@example.com",
+                "phone": "+919876543210",
+                "state": "Maharashtra",
+                "city": "Mumbai",
+                "notifications": {"email": True, "consent": True},
+            }
+            assert (
+                client.patch(
+                    "/api/customer/profile", headers=customer, json=details
+                ).status_code
+                == 422
+            )
+            details["email"] = "verified@example.com"
+            assert (
+                client.patch(
+                    "/api/customer/profile", headers=customer, json=details
+                ).status_code
+                == 200
+            )
+            assert client.get("/api/me", headers=customer).json()["onboarded"] is True
             assert len(client.get("/api/queues").json()) == 4
 
             def race(route, headers, body=None):
@@ -129,6 +176,7 @@ def test_live_database_with_mocked_auth(monkeypatch):
             snapshot = client.get(staff_path, headers=staff).json()
             called, waiting = snapshot["active"]
             assert (called["token"], waiting["token"]) == ("HARBOR-001", "HARBOR-002")
+            assert (called["number"], waiting["number"]) == (1, 2)
             assert (
                 client.post(
                     staff_path + "/actions",
